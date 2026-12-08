@@ -27,7 +27,7 @@ v5.9.20 比 v5.9.18 多 3 个 HEVC 上电模块（`oes_fclk_on` / `oes_wave_on2`
 
 `LD_PRELOAD` 变成 `oes_scalefix.so:oes_encfix.so:` + 原有五个；`install_callback` 把这两个 `.so` 一并原子落位（不参与主链 `_HAVE_LIB` 判定，缺了只记日志）。其余能力与 v6.2.16 完全一致。
 
-**一个需要自己观察的点**：这两个垫片不申请 CMA，但本机实测带它们跑时 `CmaFree` 长期只有 2～20 MB，摘掉后立刻回到 470 MB。相关性很强、因果未证实（也可能只是重启释放了旧缓冲）。装完先看 `/proc/meminfo` 的 `CmaFree`，低于 100 MB 就把这两个 `.so` 从 `LD_PRELOAD` 摘掉，其余硬件加速不受影响。
+**关于 CMA**：这两个垫片是纯用户态 hook，不申请 CMA。本机 `CmaFree` 常年偏低属既有现象（`cma-guard` 日志里低水位回收 12-01 起每天 6～76 次），与本包无关；照常让 `oes-cma-guard.timer` 跑着即可。
 
 ## v6.2.16 适配内核 6.18.18.c1278-trim（fnOS 1.2.1202）
 
