@@ -8,12 +8,26 @@ OES（Amlogic A311D）硬件加速 fpk —— 适配 fnOS 内核 **6.18.18.c1278
 
 | 版本 | 适配内核 | 文件 | 大小 | SHA256 |
 |---|---|---|---|---|
+| **v6.2.16.1 (tx)** | **c1278** | [trim.hwaccel-a311d.v6.2.16-c1278-tx.fpk](https://github.com/chuYL666/OES-NPU/releases/download/v6.2.16-c1278-tx/trim.hwaccel-a311d.v6.2.16-c1278-tx.fpk) | 662,507,534 B | `88fec369d900e6e848a64a56423365ec910a1370ab7c17f672d8f6caaf0179d3` |
 | v6.2.16 | **c1278** | [trim.hwaccel-a311d.v6.2.16-c1278.fpk](https://github.com/chuYL666/OES-NPU/releases/download/v6.2.16-c1278/trim.hwaccel-a311d.v6.2.16-c1278.fpk) | 646,089,947 B | `b9238cda14bf59f294cc664fb0747a289b507bfcdff674e99db4656fad71fa85` |
 | v5.9.36 | c1191 | [trim.hwaccel-a311d.v5.9.36.fpk](https://github.com/chuYL666/OES-NPU/releases/download/v5.9.36-c1191/trim.hwaccel-a311d.v5.9.36.fpk) | 657,568,329 B | `04a1fd988c58abd4d17856b08a8787f5b9e84d78d13d54075d5c8c42c587de8c` |
 | v5.9.20 | c1191 | [trim.hwaccel-a311d.v5.9.20-c1191.fpk](https://github.com/chuYL666/OES-NPU/releases/download/v5.9.20-c1191/trim.hwaccel-a311d.v5.9.20-c1191.fpk) | 640,727,763 B | `9457a18f4a4baf2fa5263f2cdcdf9fc4a4e1b4e2b16d6a916e523ded24533262` |
 | v5.9.18 | c1191 | [NPUtrim.hwaccel-a311d.v5.9.18-c1191.fpk](https://github.com/chuYL666/OES-NPU/releases/download/v5.9.18-c1191/NPUtrim.hwaccel-a311d.v5.9.18-c1191.fpk) | 624,502,593 B | `f9609975c4eb5f0b3cac8f6d870d3ba9703975354e135335540ea3f30c83f20e` |
 
 v5.9.20 比 v5.9.18 多 3 个 HEVC 上电模块（`oes_fclk_on` / `oes_wave_on2` / `oes_vcopy2`），共 16 个 `.ko`。
+
+## v6.2.16.1 tx（相册转码提速，c1278）
+
+在 v6.2.16 之上把 v5.9.36 的两个垫片并进包，装完即生效，不必再手工改 drop-in：
+
+| 垫片 | 作用 |
+|---|---|
+| `oes_scalefix.so` | SDR 链上的 `scale_opencl` 整段改写成 `scale=...:flags=fast_bilinear`。本机 GPU 落到 llvmpipe、panfrost 作业永不执行，走 OpenCL 缩放纯属浪费：4K 竖屏 333 帧 **57.4 s → 12.1 s**，PSNR = inf |
+| `oes_encfix.so` | `hevc_v4l2m2m` 等硬编器请求改判 `libx264` + `preset=ultrafast` |
+
+`LD_PRELOAD` 变成 `oes_scalefix.so:oes_encfix.so:` + 原有五个；`install_callback` 把这两个 `.so` 一并原子落位（不参与主链 `_HAVE_LIB` 判定，缺了只记日志）。其余能力与 v6.2.16 完全一致。
+
+**一个需要自己观察的点**：这两个垫片不申请 CMA，但本机实测带它们跑时 `CmaFree` 长期只有 2～20 MB，摘掉后立刻回到 470 MB。相关性很强、因果未证实（也可能只是重启释放了旧缓冲）。装完先看 `/proc/meminfo` 的 `CmaFree`，低于 100 MB 就把这两个 `.so` 从 `LD_PRELOAD` 摘掉，其余硬件加速不受影响。
 
 ## v6.2.16 适配内核 6.18.18.c1278-trim（fnOS 1.2.1202）
 
@@ -87,7 +101,7 @@ H.264 只对 H.264 生效：这颗 VPU 的 HEVC 硬解仍然大幅领先软解�
   - fnOS 1.2.1202 / `6.18.18.c1278-trim` → v6.2.16：VPU 7/7、NPU `NPU_READY`、H.264 与 HEVC 8 bit 硬编 PASS
   - fnOS 1.2.1010 / `6.18.18.c1191-trim` → v5.9.36：NPU `NPU_READY`、硬编 `oes_venc_m2m` 在线、硬解 `VPU_READY`（HEVC 10 帧 122880 B/帧，hang=0）、相册 SDR 转码 4K 竖屏 6.8s/10s
 - 已知遗留：
-  - GPU 仅能 probe，**计算与渲染作业不执行**，`scale_opencl`/OpenCL 路线不可用（v5.9.36 用 CPU 路径绕过，v6.2.16 未内置该绕过）
+  - GPU 仅能 probe，**计算与渲染作业不执行**，`scale_opencl`/OpenCL 路线不可用（v5.9.36 用 CPU 路径绕过；v6.2.16.1 tx 已把该绕过并入包，纯 6.2.16 不含）
   - VC-1 硬解不支持
   - 10 bit 编码不支持（硬件边界）
   - fnOS 面板 GPU 栏在部分版本不显示（`HWINFO_GPU_MISSING`，仅显示层问题）
